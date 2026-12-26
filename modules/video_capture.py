@@ -72,7 +72,10 @@ class VideoCapturer:
                     except Exception:
                         continue
             elif platform.system() == "Linux":
-                self.cap = cv2.VideoCapture(f"/dev/video{self.device_index}")
+                # Force the V4L2 backend. cv2's default (ffmpeg) demuxer fails
+                # on some devices with "ioctl(VIDIOC_G_INPUT): Inappropriate
+                # ioctl for device", even though V4L2 opens them fine.
+                self.cap = cv2.VideoCapture(f"/dev/video{self.device_index}", cv2.CAP_V4L2)
             else:
                 self.cap = cv2.VideoCapture(self.device_index)
 

@@ -67,8 +67,27 @@ def camera_backends() -> List[Tuple[int, int]]:
     return [(0, cv2.CAP_ANY)]
 
 
+def _has_real_nvidia_gpu() -> bool:
+    """onnxruntime-gpu lists CUDA/TensorRT even when no NVIDIA GPU exists."""
+    import shutil
+    import subprocess
+
+    nvidia_smi = shutil.which("nvidia-smi")
+    if not nvidia_smi:
+        return False
+    try:
+        return subprocess.run(
+            [nvidia_smi, "--query-gpu=name", "--format=csv,noheader"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=3,
+        ).returncode == 0
+    except Exception:
+        return False
+
+
 def accelerator_label() -> str:
-    if HAS_CUDA_PROVIDER:
+    if HAS_CUDA_PROVIDER and _has_real_nvidia_gpu():
         return "CUDA (NVIDIA)"
     if IS_APPLE_SILICON and HAS_COREML_PROVIDER:
         return "CoreML (Apple Neural Engine)"

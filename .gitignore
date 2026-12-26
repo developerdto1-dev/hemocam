@@ -10,6 +10,10 @@ tf_env/
 *.png
 *.mp4
 *.mkv
+# Flutter app assets and branding logo are required for a fresh build.
+!heimaocam_logo.png
+!flutter_app/assets/logo.png
+!flutter_app/assets/logo_256.png
 
 .tmp/
 temp/

@@ -87,7 +87,13 @@ def parse_args() -> None:
     modules.globals.live_mirror = args.live_mirror
     modules.globals.live_resizable = args.live_resizable
     modules.globals.max_memory = args.max_memory
-    modules.globals.execution_providers = decode_execution_providers(args.execution_provider)
+    requested_providers = decode_execution_providers(args.execution_provider)
+    available = onnxruntime.get_available_providers()
+    modules.globals.execution_providers = [p for p in requested_providers if p in available]
+    if not modules.globals.execution_providers:
+        modules.globals.execution_providers = ['CPUExecutionProvider'] if 'CPUExecutionProvider' in available else available[:1]
+    if set(modules.globals.execution_providers) != set(requested_providers):
+        print(f"Requested execution providers {requested_providers} not fully available. Using {modules.globals.execution_providers}.")
     modules.globals.execution_threads = args.execution_threads
     modules.globals.det_size = args.det_size
     modules.globals.lang = args.lang

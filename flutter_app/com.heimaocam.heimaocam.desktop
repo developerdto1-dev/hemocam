@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=HeimaoCam
+Comment=Live face swap desktop UI
+Exec=/home/linux/Deep-Live-Cam/run_heimaocam.sh
+Icon=/home/linux/Deep-Live-Cam/flutter_app/linux/runner/heimacam.png
+Terminal=false
+Categories=AudioVideo;Video;

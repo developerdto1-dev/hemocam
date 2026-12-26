@@ -1,8 +1,116 @@
-<h1 align="center">Deep-Live-Cam 2.2</h1>
+<p align="center">
+  <img src="heimaocam_logo.png" alt="HeimaoCam" width="140">
+</p>
+
+<h1 align="center">HeimaoCam 2.2</h1>
 
 <p align="center">
   Real-time face swap and video deepfake with a single click and only a single image.
 </p>
+
+## HeimaoCam Desktop (Flutter + Python engine)
+
+Jalankan semuanya dengan satu perintah:
+
+```bash
+./run_heimaocam.sh
+```
+
+Ini menyalakan backend Python lokal (`ws://127.0.0.1:8765`) dan membuka aplikasi desktop Flutter.
+Ganti gambar sumber kapan saja saat live berjalan agar wajah langsung berubah (hot-swap), dan
+aktifkan **Virtual camera** untuk dipakai di Zoom/Meet/Discord (butuh `v4l2loopback` di Linux).
+
+Fitur aplikasi desktop:
+
+- **Hot-swap** sumber wajah saat live berjalan tanpa berhenti.
+- **Preset performa** (Fast / Balanced / Quality) yang menyesuaikan ukuran deteksi dan laju pratinjau.
+- **Telemetri langsung** — FPS, waktu deteksi/swap, resolusi, dan frame yang terbuang.
+- **Efek**: virtual camera, mirror, many-faces, mouth mask, face enhancer, opacity, dan sharpness.
+- **Simpan frame** hasil swap ke PNG/JPG langsung dari pratinjau.
+- Pemilihan kamera dan resolusi tangkapan (640×480 hingga 1920×1080).
+
+- Build ulang aplikasi Flutter: `./build_flutter.sh`
+- Sumber UI Flutter: `flutter_app/`
+- Logo branding: `heimaocam_logo.png` (juga `flutter_app/assets/logo.png`)
+
+### Kinerja (performance)
+
+Mesin swap (inswapper) berjalan di `CPUExecutionProvider` bila tidak ada GPU NVIDIA.
+Hasilnya tetap berfungsi untuk panggilan video, tetapi kecepatan refresh wajah
+tergantung CPU:
+
+- **Ada GPU NVIDIA (CUDA)** → real-time lancar (15–30+ FPS). Ini jalur terbaik.
+- **Hanya CPU** → swap tetap jalan, tapi refresh wajah lebih lambat. Gunakan preset
+  **Fast** (deteksi 160) di panel Performance, biarkan **Face enhancer** mati, dan
+  resolusi tangkapan 640×480 agar sehalus mungkin. Pratinjau dan kamera virtual
+  tetap mengalir di kecepatan kamera (async swap) — hanya tekstur wajah yang
+  menyusul lebih pelan.
+
+Backend otomatis membatasi thread OpenMP ke jumlah core fisik (bukan logical) agar
+inferensi lebih cepat pada CPU hyperthreaded.
+
+## HeimaoCam Desktop — Windows (GPU / Lenovo Legion)
+
+Aplikasi yang sama (Flutter + engine Python) berjalan di Windows, dan backend
+**otomatis memakai GPU NVIDIA (CUDA)** bila terdeteksi — jadi di PC dengan VGA/GPU
+bagus (mis. Lenovo Legion) pertukaran wajahnya real-time mulus.
+
+Persiapan sekali saja:
+
+1. **Python 3.10–3.14** → buat venv: `python -m venv venv` lalu `venv\Scripts\activate`.
+2. Pasang dependensi:
+   ```bat
+   pip install -r requirements.txt
+   pip install -r requirements-cuda.txt
+   ```
+   `requirements-cuda.txt` memasang `torch` + `onnxruntime-gpu` build CUDA 13.2
+   untuk NVIDIA Ampere ke atas.
+3. **Model** (sudah otomatis diunduh saat pertama Start Live, atau taruh manual
+   `inswapper_128.onnx` di folder `models/`).
+4. **Build aplikasi Flutter**:
+   ```bat
+   cd flutter_app
+   flutter build windows --release
+   ```
+5. Jalankan: `run_heimaocam.bat` (dari folder root).
+
+**Kamera virtual di Windows** memakai **OBS Virtual Camera** (bukan v4l2loopback):
+instal [OBS Studio](https://obsproject.com/), nyalakan menu *Start Virtual Camera*,
+lalu di WhatsApp Web/Zoom/Meet pilih kamera **OBS Virtual Camera**.
+
+- Backend memilih `CUDAExecutionProvider` otomatis bila ada GPU NVIDIA.
+  Bisa dipaksa manual lewat env `DLC_EXECUTION_PROVIDER=CUDAExecutionProvider`.
+- Tanpa GPU, backend otomatis jatuh ke CPU (sama seperti Linux).
+
+### Video call (WhatsApp Web / Zoom / Meet)
+Kamera fisik hanya bisa dipakai satu aplikasi dalam satu waktu. Saat HeimaoCam live,
+backend memegang kamera asli, jadi browser akan menampilkan *"Kamera atau mikrofon Anda
+mungkin digunakan aplikasi lain"* karena tidak ada kamera virtual untuk dipilih browser.
+
+Solusinya adalah mengaktifkan kamera virtual `v4l2loopback`. Ada dua cara:
+
+**A. Lewat aplikasi (paling mudah):** buka panel **Video call** di sidebar kiri.
+Aplikasi akan mengecek status kamera virtual dan, bila belum terpasang, menampilkan
+tombol **"Install & load (asks sudo)"** yang menjalankan skrip setup di terminal.
+Tinggal ketik password sudo sekali.
+
+**B. Manual:**
+
+```bash
+./setup_virtual_cam.sh    # butuh sudo + header kernel yang cocok
+```
+
+Skrip akan otomatis memasang `v4l2loopback-dkms` beserta `linux-headers-$(uname -r)`
+yang cocok, lalu memuat modul dengan `exclusive_caps=1` dan label `HeimaoCam`.
+
+Setelah `/dev/video99` (atau nomor lain) muncul dengan nama `HeimaoCam`:
+1. Di HeimaoCam: pilih gambar sumber, nyalakan **Virtual camera**, klik **Start Live**.
+2. Di Chrome/WA Web: klik ikon kamera → pilih **HeimaoCam** sebagai kamera (atau
+   *Chrome Settings → Privacy and security → Site settings → Camera → web.whatsapp.com*).
+3. Mulai video call.
+
+Tanpa `v4l2loopback`, HeimaoCam sengaja **tidak** mengunci kamera asli saat opsi
+Virtual camera dinyalakan, sehingga WA Web tetap bisa memakai kamera asli (tanpa face swap).
 
 <p align="center">
 <a href="https://trendshift.io/repositories/11395" target="_blank"><img src="https://trendshift.io/api/badge/repositories/11395" alt="hacksider%2FDeep-Live-Cam | Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a>

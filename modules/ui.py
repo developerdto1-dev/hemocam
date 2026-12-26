@@ -336,7 +336,14 @@ def load_switch_states():
         modules.globals.nsfw_filter = state.get("nsfw_filter", False)
         modules.globals.live_mirror = state.get("live_mirror", False)
         modules.globals.live_resizable = state.get("live_resizable", False)
-        modules.globals.fp_ui = state.get("fp_ui", {"face_enhancer": False})
+        fp_ui = state.get("fp_ui", {"face_enhancer": False})
+        # On CPU, GFPGAN/GPEN take ~7s per 720p frame and stall Live completely.
+        from modules import platform_info
+        if platform_info.accelerator_label() == "CPU":
+            fp_ui = {**fp_ui}
+            for key in ("face_enhancer", "face_enhancer_gpen256", "face_enhancer_gpen512"):
+                fp_ui[key] = False
+        modules.globals.fp_ui = fp_ui
         modules.globals.show_fps = state.get("show_fps", False)
         modules.globals.live_async_swap = state.get("live_async_swap", False)
         # Mouth mask always starts disabled (slider at 0) on launch,
@@ -993,6 +1000,11 @@ class MainWindow(QMainWindow):
         save_switch_states()
         if not value:
             close_mapper_window()
+        elif _WEBCAM_PREVIEW is not None and _WEBCAM_PREVIEW.isVisible():
+            update_status(
+                "Map faces enabled: click Live and submit source x target pairs "
+                "(using selected source until then)."
+            )
 
     def _on_enhancer_change(self, choice: str) -> None:
         key_map = {
@@ -1111,10 +1123,17 @@ class MainWindow(QMainWindow):
             if modules.globals.source_path is None:
                 update_status("Please select a source image first")
                 return
-            from modules.face_analyser import get_face_analyser
+            from modules import imread_unicode
+            from modules.face_analyser import get_face_analyser, get_one_face
             from modules.processors.frame.face_swapper import get_face_swapper
             get_face_analyser()
             get_face_swapper()
+            source_frame = imread_unicode(modules.globals.source_path)
+            if source_frame is None or get_one_face(source_frame) is None:
+                update_status(
+                    "No face detected in source image. Select a clear frontal photo."
+                )
+                return
             _open_webcam_preview(camera_index)
         else:
             modules.globals.source_target_map = []
@@ -1265,17 +1284,48 @@ class _ProcessingWorker(QThread):
         cached_many_faces = None
         det_interval = max(1, round(self._fps * 0.08))
 
+        reported_map_fallback = False
+        prev_map_faces = False
+
         while not self._stop.is_set():
             try:
                 frame = self._cq.get(timeout=0.05)
             except queue.Empty:
                 continue
 
+            # Evaluate mapper mode per frame: pairs can be submitted or the
+            # mapper can be toggled while Live is running. With no pairs yet,
+            # fall back to the selected source image so Live never stalls.
+            map_faces = bool(modules.globals.map_faces)
+            mode_switch = map_faces != prev_map_faces
+            prev_map_faces = map_faces
+            use_map = map_faces and bool(
+                modules.globals.source_target_map or modules.globals.simple_map
+            )
+            if map_faces and not use_map and modules.globals.source_path:
+                if not reported_map_fallback:
+                    update_status("No face mapping submitted; using selected source image.")
+                    reported_map_fallback = True
+            else:
+                reported_map_fallback = False
+            if mode_switch:
+                # Drop stale single-face detections and in-flight async swaps
+                # so a mode change never crops where the old face used to be.
+                cached_target_face = None
+                cached_many_faces = None
+                face_lost_at = None
+                det_count = det_interval - 1  # re-detect on the very next frame
+                if async_swapper is not None:
+                    async_swapper.clear()
+
             temp_frame = frame
             if modules.globals.live_mirror:
                 temp_frame = gpu_flip(temp_frame, 1)
 
-            if not modules.globals.map_faces:
+            if mode_switch:
+                # Pass this transition frame through and re-detect on the next one.
+                pass
+            elif not use_map:
                 source_path = modules.globals.source_path
                 if not source_path:
                     # Clearing the selection also invalidates cached and
